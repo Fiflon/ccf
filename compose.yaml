@@ -1,0 +1,52 @@
+x-cassandra-environment: &cassandra-environment
+    CASSANDRA_CLUSTER_NAME: ${CASSANDRA_CLUSTER_NAME:-BidLab}
+    CASSANDRA_SEEDS: cassandra-1
+    CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+    CASSANDRA_DC: ${CASSANDRA_DC:-datacenter1}
+    CASSANDRA_RACK: rack1
+    MAX_HEAP_SIZE: ${CASSANDRA_MAX_HEAP_SIZE:-768M}
+    MAX_DIRECT_MEMORY_SIZE: ${CASSANDRA_MAX_DIRECT_MEMORY_SIZE:-512M}
+
+x-cassandra-service: &cassandra-service
+    image: docker.io/library/cassandra:trixie
+    environment: *cassandra-environment
+    healthcheck:
+        test:
+            [
+                "CMD-SHELL",
+                "cqlsh 127.0.0.1 9042 --connect-timeout=5 --request-timeout=10 -e 'SELECT release_version FROM system.local'",
+            ]
+        interval: 15s
+        timeout: 20s
+        retries: 20
+        start_period: 120s
+    stop_grace_period: 60s
+
+services:
+    cassandra-1:
+        <<: *cassandra-service
+        ports:
+            - "127.0.0.1:${CASSANDRA_CQL_PORT:-9042}:9042"
+        volumes:
+            - cassandra-1-data:/var/lib/cassandra
+
+    cassandra-2:
+        <<: *cassandra-service
+        depends_on:
+            cassandra-1:
+                condition: service_healthy
+        volumes:
+            - cassandra-2-data:/var/lib/cassandra
+
+    cassandra-3:
+        <<: *cassandra-service
+        depends_on:
+            cassandra-2:
+                condition: service_healthy
+        volumes:
+            - cassandra-3-data:/var/lib/cassandra
+
+volumes:
+    cassandra-1-data:
+    cassandra-2-data:
+    cassandra-3-data:
